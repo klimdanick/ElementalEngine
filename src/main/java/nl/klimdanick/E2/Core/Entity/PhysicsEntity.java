@@ -95,8 +95,8 @@ public class PhysicsEntity extends Entity implements Collider{
 
 		accumulatedTorque.zero();
 		
-		velocity.mul(1-linearDamping);
-		angularVelocity.mul(1-angularDamping);
+		velocity.mul(1-linearDamping*deltaTime);
+		angularVelocity.mul(1-angularDamping*deltaTime);
 		
 		rotation.x %= 360;
 		rotation.y %= 360;
@@ -114,17 +114,19 @@ public class PhysicsEntity extends Entity implements Collider{
 
 	@Override
 	public void onCollision(Collider other, Vector2f push, Vector2f location) {
-		float factor = 2;
-//		if (other instanceof PhysicsEntity) factor *= this.mass / ((PhysicsEntity) other).mass;
 		
 		if (!(other instanceof PhysicsEntity)) {
-			this.position.x += push.x/factor;
-			this.position.y += push.y/factor;
-			this.velocity.x += push.x/factor;
-			this.velocity.y += push.y/factor;
-		}
-		
-		applyForce(new Vector3f(push, 0).mul(100), new Vector3f(location, 0));
+			this.position.x += push.x/2;
+			this.position.y += push.y/2;
+			this.velocity.x += push.x/2;
+			this.velocity.y += push.y/2;
+		} else {
+			float factor = 10;
+//			factor *= ((PhysicsEntity) other).mass / this.mass;
+			this.position.x += push.x/2;
+			this.position.y += push.y/2;
+			applyForce(new Vector3f(push, 0).mul(500), new Vector3f(location, 0));
+		}		
 	}
 
 	@Override

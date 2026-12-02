@@ -61,11 +61,13 @@ public abstract class ParticleSystem {
     public void updateSystem(float dt) {}
     
     public void renderAll() {
+    	batch.begin();
     	for (Particle p : particles) {
             if (!p.active) continue;
             float t = p.life/p.maxLife;
             renderParticle(p, t);
         }
+    	batch.end();
     }
 
 	public abstract void renderParticle(Particle p, float t);

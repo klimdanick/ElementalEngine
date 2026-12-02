@@ -21,7 +21,7 @@ public class particleTest extends Game {
 	@Override
 	public void init() {
 		
-		ps = new Fire(5000, renderer, 2, 3) {
+		ps = new Fire(10000, renderer, 2, 3) {
 			public Vector3f particleSpawnLocation(Vector3f loc) {
 				float angle = (float) (Math.random()*360);
 				loc.x += Math.sin(angle)*30;
@@ -29,8 +29,7 @@ public class particleTest extends Game {
 				return loc;
 			}
 		};
-		ps.emitter(240, 125);
-		
+		ps.emitter(240, 125);		
 		Input.bind("spawn", GLFW.GLFW_KEY_SPACE);
 	}
 
