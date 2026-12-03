@@ -8,7 +8,7 @@ import nl.klimdanick.E2.Core.Rendering.ShapeBatch;
 
 public abstract class ParticleSystem {
 
-    private Particle[] particles;
+    protected Particle[] particles;
     public int cursor = 0;
 
     private List<ParticleEmitter> emitters = new ArrayList<>();
