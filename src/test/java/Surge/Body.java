@@ -7,12 +7,11 @@ import nl.klimdanick.E2.Core.Entity.PhysicsEntity;
 import nl.klimdanick.E2.Core.Entity.Collisions.AABB;
 import nl.klimdanick.E2.Core.Entity.Collisions.Collider;
 import nl.klimdanick.E2.Core.Entity.Collisions.SAT;
-import nl.klimdanick.E2.Core.Rendering.ShapeBatch;
 
 abstract class Body extends PhysicsEntity {
 
 	interface Contacts {
-		boolean shouldBounce(Body a, Body b);
+		boolean touch(Body a, Body b);
 	}
 
 	private static final float WALL_RESTITUTION = 0.7f;
@@ -21,17 +20,18 @@ abstract class Body extends PhysicsEntity {
 	static Contacts contacts = (a, b) -> true;
 	static int step;
 
-	final float radius;
+	float radius;
+	float baseDamping;
 	boolean dead;
 	float drawX, drawY;
 	private float previousX, previousY;
-	private final float[] hull;
+	private float[] hull;
+	private float hullRadius;
 	private Body resolvedWith;
 	private int resolvedStep = -1;
 
 	Body(float x, float y, float radius, float mass, float damping) {
 		this.radius = radius;
-		this.hull = octagon(radius);
 		position.set(x, y, 0);
 		configure(mass, damping);
 		rememberPosition();
@@ -49,10 +49,11 @@ abstract class Body extends PhysicsEntity {
 		drawY = Palette.lerp(previousY, position.y, alpha);
 	}
 
-	abstract void draw(ShapeBatch batch, float time);
+	abstract void draw(Gfx g, float time);
 
 	final void configure(float mass, float damping) {
 		setMass(mass);
+		baseDamping = damping;
 		linearDamping = damping;
 	}
 
@@ -89,6 +90,30 @@ abstract class Body extends PhysicsEntity {
 		velocity.set(vx, vy, 0);
 	}
 
+	void setDamping(float damping) {
+		linearDamping = damping;
+	}
+
+	void moveTo(float x, float y) {
+		position.x = x;
+		position.y = y;
+	}
+
+	float distanceTo(float x, float y) {
+		return (float) Math.hypot(x - position.x, y - position.y);
+	}
+
+	float distanceTo(Body other) {
+		return distanceTo(other.position.x, other.position.y);
+	}
+
+	void pushFrom(float x, float y, float impulse) {
+		float dx = position.x - x, dy = position.y - y;
+		float distance = Math.max(0.001f, (float) Math.hypot(dx, dy));
+		float dv = impulse * Math.min(1, inverseMass * 1.5f);
+		kick(dx / distance * dv, dy / distance * dv);
+	}
+
 	float wallRestitution() {
 		return WALL_RESTITUTION;
 	}
@@ -101,7 +126,21 @@ abstract class Body extends PhysicsEntity {
 
 	@Override
 	public SAT getSAT() {
+		if (hull == null || hullRadius != radius) {
+			hull = octagon(radius);
+			hullRadius = radius;
+		}
 		return new SAT(hull, position.x, position.y);
+	}
+
+	// Sensors only report overlaps to the game rules; they neither push nor get pushed by other bodies.
+	boolean sensor() {
+		return false;
+	}
+
+	final void makeStatic() {
+		// setMass(0) gives an infinite inverse mass instead of a static body, so the inverse mass is set directly.
+		setInverseMass(0);
 	}
 
 	@Override
@@ -112,16 +151,22 @@ abstract class Body extends PhysicsEntity {
 			return;
 		}
 		if (body.dead) return;
-		position.x += push.x;
-		position.y += push.y;
+		boolean solid = !sensor() && !body.sensor();
+		if (solid) {
+			position.x += push.x;
+			position.y += push.y;
+		}
 		// The collision system calls both bodies of a pair; the pair's outcome and impulse must only happen once.
 		if (body.resolvedWith == this && body.resolvedStep == step) return;
 		resolvedWith = body;
 		resolvedStep = step;
-		if (contacts.shouldBounce(this, body)) exchangeImpulse(body, push);
+		if (contacts.touch(this, body) && solid) exchangeImpulse(body, push);
 	}
 
+	void onStaticContact() {}
+
 	private void bounceOffStatic(Vector2f push) {
+		onStaticContact();
 		// Each side of a contact is handed half the penetration, and a static collider never moves its half.
 		position.x += push.x * 2;
 		position.y += push.y * 2;

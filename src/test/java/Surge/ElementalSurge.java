@@ -6,18 +6,15 @@ import org.lwjgl.glfw.GLFWVidMode;
 import nl.klimdanick.E2.Core.E2;
 import nl.klimdanick.E2.Core.Game;
 import nl.klimdanick.E2.Core.Input.Input;
-import nl.klimdanick.E2.Core.Rendering.Camera2D;
-import nl.klimdanick.E2.Core.Rendering.ShapeBatch;
 
 public final class ElementalSurge extends Game {
 	static final int WIDTH = 480, HEIGHT = 270;
-	private static final int PARTICLES = 6000;
 
-	private final Hud hud = new Hud();
 	private GameState state = GameState.TITLE;
 	private World world;
-	private ElementParticles particles;
-	private ShapeBatch bodies, overlay;
+	private Fx fx;
+	private Gfx gfx;
+	private Hud hud;
 	private int best;
 	private boolean newBest;
 	private float time;
@@ -49,15 +46,13 @@ public final class ElementalSurge extends Game {
 		// E2 polls key state once per frame, so a press and release between two polls would otherwise be lost.
 		GLFW.glfwSetInputMode(GLFW.glfwGetCurrentContext(), GLFW.GLFW_STICKY_KEYS, GLFW.GLFW_TRUE);
 		Controls.bindKeys();
-		particles = new ElementParticles(PARTICLES, renderer);
-		bodies = new ShapeBatch(renderer.camera);
-		bodies.priority = 3;
-		overlay = new ShapeBatch(new Camera2D(WIDTH, HEIGHT));
-		overlay.priority = 5;
-		renderer.batches.add(particles.batch);
-		renderer.batches.add(bodies);
-		renderer.batches.add(overlay);
-		world = new World(particles);
+		Atlas atlas = Atlas.load();
+		Layers layers = new Layers(renderer, WIDTH, HEIGHT);
+		Sprites sprites = new Sprites(atlas);
+		fx = new Fx(renderer, atlas, layers);
+		gfx = new Gfx(sprites, layers, fx);
+		hud = new Hud(sprites, layers);
+		world = new World(fx);
 	}
 
 	private static void fitWindowToScreen() {
@@ -78,6 +73,7 @@ public final class ElementalSurge extends Game {
 		if (Input.pressed("debug")) engine.debug = !engine.debug;
 		switch (state) {
 			case TITLE -> {
+				fx.update(dt);
 				world.animateTitle(dt);
 				if (Input.pressed("start")) startRun();
 				else if (Input.pressed("back")) GLFW.glfwSetWindowShouldClose(GLFW.glfwGetCurrentContext(), true);
@@ -87,7 +83,8 @@ public final class ElementalSurge extends Game {
 					state = GameState.PAUSED;
 					return;
 				}
-				world.update(dt, Controls.read());
+				fx.update(dt);
+				world.update(dt * fx.timeScale(), Controls.read());
 				if (world.isOver()) finishRun();
 			}
 			case PAUSED -> {
@@ -95,7 +92,8 @@ public final class ElementalSurge extends Game {
 				else if (Input.pressed("menu")) state = GameState.TITLE;
 			}
 			case GAME_OVER -> {
-				world.update(dt, Controls.NONE);
+				fx.update(dt);
+				world.update(dt * fx.timeScale(), Controls.NONE);
 				if (Input.pressed("start")) startRun();
 				else if (Input.pressed("back")) state = GameState.TITLE;
 			}
@@ -129,10 +127,9 @@ public final class ElementalSurge extends Game {
 
 	@Override
 	public void render() {
-		world.drawArena(renderer.shape);
-		if (state == GameState.TITLE) world.drawTitleOrbs(bodies);
-		else world.drawBodies(bodies);
-		particles.draw();
-		hud.draw(overlay, world, state, best, newBest, time);
+		if (state == GameState.TITLE) world.drawTitle(gfx);
+		else world.draw(gfx);
+		fx.draw(time);
+		hud.draw(world, state, best, newBest, time);
 	}
 }
